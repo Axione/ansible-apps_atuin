@@ -1,0 +1,37 @@
+---
+- name: Verify
+  hosts: all
+  gather_facts: true
+  any_errors_fatal: true
+  tasks:
+    - name: Check atuin runs
+      ansible.builtin.command: /usr/local/bin/atuin --version
+      changed_when: false
+
+    - name: Stat user files
+      ansible.builtin.stat:
+        path: "/home/{{ item }}"
+      loop:
+        - atuin_bash/.config/atuin/config.toml
+        - atuin_bash/.bash-preexec.sh
+        - atuin_bash/.bashrc
+        - atuin_bash/.local/share/atuin/history.db
+        - atuin_zsh/.config/atuin/config.toml
+        - atuin_zsh/.zshrc
+        - atuin_zsh/.local/share/atuin/history.db
+      register: __atuin_files
+
+    - name: Check files exist and belong to the user
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == item.item.split('/')[0]
+      loop: "{{ __atuin_files.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Search imported history from an interactive bash
+      ansible.builtin.command: runuser -l atuin_bash -c "bash -ic 'atuin search --cmd-only atuin_molecule'"
+      register: __atuin_search
+      changed_when: false
+      failed_when: "'echo atuin_molecule' not in __atuin_search.stdout"
